@@ -1,5 +1,14 @@
-from pickle import FALSE
+from pathlib import Path
+import sys
+
 import psycopg2
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+CONN_DIR = ROOT_DIR / "conn"
+if str(CONN_DIR) not in sys.path:
+    sys.path.insert(0, str(CONN_DIR))
+
+import config
 
 
 
@@ -7,11 +16,7 @@ import psycopg2
 
 def conn():
     try:
-        connection = psycopg2.connect(user="postgres",
-                                    password="tommal",
-                                    host="10.100.0.30",
-                                    port="5432",
-                                    database="ticket")
+        connection = psycopg2.connect(**config.POSTGRES_CONFIG)
 
         return connection
         # cursor = connection.cursor()
@@ -26,7 +31,7 @@ def conn():
 
     except (Exception, psycopg2.Error) as error:
         print("Failed to insert record into mobile table", error)
-        return FALSE
+        return False
 
     # finally:
     #     # closing database connection.
@@ -34,5 +39,4 @@ def conn():
     #         connection.cursor().close()
     #         connection.close()
     #         print("PostgreSQL connection is closed")
-
 

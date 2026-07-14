@@ -1,7 +1,11 @@
-
-
 import sys
-sys.path.append('../conn')
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+CONN_DIR = ROOT_DIR / "conn"
+if str(CONN_DIR) not in sys.path:
+    sys.path.insert(0, str(CONN_DIR))
+
 import filters
 
 

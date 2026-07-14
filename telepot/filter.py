@@ -1,9 +1,12 @@
 import sys
-sys.path.append('../api')
+from pathlib import Path
 
-sys.path.append('../conn')
+ROOT_DIR = Path(__file__).resolve().parents[1]
+for path in (ROOT_DIR / "api", ROOT_DIR / "conn"):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
 import filters
-sys.path.append('../conn')
 import mysql5
 
 
@@ -118,7 +121,7 @@ def deleteFilter(telid, fid):
     if filters.deleteFilter(telid, fid):
         return "Filtro cancellato con successo"
     else:
-        "Non è stato possibile cancella il tuo filtro, riprova piu tardi!"
+        return "Non è stato possibile cancella il tuo filtro, riprova piu tardi!"
 
 
 

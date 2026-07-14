@@ -1,5 +1,5 @@
-from pickle import FALSE
 import psycopg2
+import config
 
 
 
@@ -7,11 +7,7 @@ import psycopg2
 
 def conn():
     try:
-        connection = psycopg2.connect(user="postgres",
-                                    password="tommal",
-                                    host="10.100.0.30",
-                                    port="5432",
-                                    database="ticket")
+        connection = psycopg2.connect(**config.POSTGRES_CONFIG)
 
         return connection
         # cursor = connection.cursor()
@@ -26,7 +22,7 @@ def conn():
 
     except (Exception, psycopg2.Error) as error:
         print("Failed to insert record into mobile table", error)
-        return FALSE
+        return False
 
     # finally:
     #     # closing database connection.
@@ -34,5 +30,4 @@ def conn():
     #         connection.cursor().close()
     #         connection.close()
     #         print("PostgreSQL connection is closed")
-
 

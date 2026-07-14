@@ -1,13 +1,9 @@
 import mysql.connector
-from mysql.connector import Error
+import config
 
 
 def getMySqlConnection():
-        connection = mysql.connector.connect(host='10.200.100.51',
-                                            database='smits',
-                                            user='reader',
-                                            password='3pzg4853',
-                                            charset='utf8')
+        connection = mysql.connector.connect(**config.MYSQL_CONFIG)
         return connection
 
 
@@ -86,14 +82,26 @@ def getTicket(filter_type="", filter_value=""):
     connection = getMySqlConnection()
     cursor = connection.cursor()
     postgreSQL_select_Query = ""
+    params = ()
     if filter_type == "":
         postgreSQL_select_Query = "select * from  segnalazioni limit 2"
     elif filter_type == "C":
-        postgreSQL_select_Query = "select s.TICKET,cl.INTESTATARIO,s.OGGETTO,g.GRAVITA ,c.COMPETENZA , p.PRODOTTO ,s.APERTURA from  segnalazioni as s join prodotti as p on  s.PRODOTTO=p.ID join competenze as c on  s.COMPETENZA=c.ID join gravita as g on s.GRAVITA = g.ID  join clienti as cl on cl.ID=s.CLIENTE" + " where s.COMPETENZA ='" +filter_value + "' AND DATE(APERTURA) = CURDATE()"
+        postgreSQL_select_Query = "select s.TICKET,cl.INTESTATARIO,s.OGGETTO,g.GRAVITA,c.COMPETENZA,p.PRODOTTO,s.APERTURA from segnalazioni as s join prodotti as p on s.PRODOTTO=p.ID join competenze as c on s.COMPETENZA=c.ID join gravita as g on s.GRAVITA=g.ID join clienti as cl on cl.ID=s.CLIENTE where s.COMPETENZA=%s AND DATE(s.APERTURA)=CURDATE()"
+        params = (filter_value,)
     elif filter_type == "P":
-        postgreSQL_select_Query = "select s.TICKET,cl.INTESTATARIO,s.OGGETTO,g.GRAVITA ,c.COMPETENZA , p.PRODOTTO ,s.APERTURA from  segnalazioni as s join prodotti as p on  s.PRODOTTO=p.ID join gravita as g on s.GRAVITA = g.ID join competenze as c on s.COMPETENZA=c.ID join clienti as cl on cl.ID=s.CLIENTE where S.PRODOTTO='" + filter_value + "' AND DATE(APERTURA) = CURDATE()"
+        postgreSQL_select_Query = "select s.TICKET,cl.INTESTATARIO,s.OGGETTO,g.GRAVITA,c.COMPETENZA,p.PRODOTTO,s.APERTURA from segnalazioni as s join prodotti as p on s.PRODOTTO=p.ID join gravita as g on s.GRAVITA=g.ID join competenze as c on s.COMPETENZA=c.ID join clienti as cl on cl.ID=s.CLIENTE where s.PRODOTTO=%s AND DATE(s.APERTURA)=CURDATE()"
+        params = (filter_value,)
+    elif filter_type == "A":
+        postgreSQL_select_Query = "select s.TICKET,cl.INTESTATARIO,s.OGGETTO,g.GRAVITA,c.COMPETENZA,p.PRODOTTO,s.APERTURA from segnalazioni as s join prodotti as p on s.PRODOTTO=p.ID join gravita as g on s.GRAVITA=g.ID join competenze as c on s.COMPETENZA=c.ID join clienti as cl on cl.ID=s.CLIENTE where s.AREA=%s AND DATE(s.APERTURA)=CURDATE()"
+        params = (filter_value,)
+    elif filter_type == "S":
+        postgreSQL_select_Query = "select s.TICKET,cl.INTESTATARIO,s.OGGETTO,g.GRAVITA,c.COMPETENZA,p.PRODOTTO,s.APERTURA from segnalazioni as s join prodotti as p on s.PRODOTTO=p.ID join gravita as g on s.GRAVITA=g.ID join competenze as c on s.COMPETENZA=c.ID join clienti as cl on cl.ID=s.CLIENTE where s.SOTTOAREA=%s AND DATE(s.APERTURA)=CURDATE()"
+        params = (filter_value,)
+    else:
+        closeConnection(connection, cursor)
+        return []
  
-    cursor.execute(postgreSQL_select_Query)
+    cursor.execute(postgreSQL_select_Query, params)
     publisher_records = cursor.fetchall()
 
     closeConnection(connection,cursor)
@@ -130,14 +138,15 @@ def getCompetenceOrProdotto(ticket):
     connection = getMySqlConnection()
     cursor = connection.cursor()
  
-    select_problem = "SELECT COMPETENZA,PRODOTTO, PROBLEMA, AREA , SOTTOAREA FROM segnalazioni where TICKET = " + str(ticket)
-    cursor.execute(select_problem)
+    select_problem = "SELECT COMPETENZA, PRODOTTO, PROBLEMA, AREA, SOTTOAREA FROM segnalazioni where TICKET = %s"
+    cursor.execute(select_problem, (ticket,))
 
     publisher_records = cursor.fetchall()
 
     closeConnection(connection,cursor)
 
-    # print( publisher_records[0])
+    if not publisher_records:
+        return "", "", "", "", ""
    
     return str(publisher_records[0][0]) ,str(publisher_records[0][1]) ,str(publisher_records[0][2]) , str(publisher_records[0][3]) ,str(publisher_records[0][4])
 
@@ -162,40 +171,40 @@ def getProblemaBYCompetenzaOrProgramma_manul(competence, prodotto, area, sottoar
     cursor = connection.cursor()
 
 
-    main_sql = "SELECT PROBLEMA  FROM segnalazioni WHERE "
-    at_least_one_where_condition = False
+    where_parts = []
+    params = []
 
     if prodotto is not None and prodotto.isdigit():
         print("Trovato prodotto: ", prodotto)
-        main_sql += " PRODOTTO= " + str(prodotto) + " AND "
-        at_least_one_where_condition = True
+        where_parts.append("PRODOTTO = %s")
+        params.append(int(prodotto))
     
     if area is not None and area.isdigit():
         print("Trovato area: ", area)
-        main_sql += " AREA= " + str(area) + " AND "
-        at_least_one_where_condition = True      
+        where_parts.append("AREA = %s")
+        params.append(int(area))
 
 
     if  sottoarea is not None and sottoarea.isdigit():
         print("Trovato sottoarea: ", sottoarea)
-        main_sql += " SOTTOAREA= " + str(sottoarea) + " AND "
-        at_least_one_where_condition = True  
+        where_parts.append("SOTTOAREA = %s")
+        params.append(int(sottoarea))
 
 # If none of the where condition is satisfied 
-    if  not at_least_one_where_condition:
-        if competence is not None and isinstance(competence, (int, float)) and 0 <= competence:
+    if not where_parts:
+        if competence is not None and str(competence).isdigit():
             print("Trovato competence: ", competence)
-            main_sql += " COMPETENZA= " + str(competence)
+            where_parts.append("COMPETENZA = %s")
+            params.append(int(competence))
         else:
             print("Trovato : ", "Nulla")
-            main_sql += " False "
-    else:
-        main_sql = main_sql[:-4]
+            where_parts.append("FALSE")
 
 
+    main_sql = "SELECT PROBLEMA FROM segnalazioni WHERE " + " AND ".join(where_parts)
 
     print(main_sql)
-    cursor.execute(main_sql)
+    cursor.execute(main_sql, tuple(params))
 
     publisher_records = cursor.fetchall()
     count = cursor.rowcount
@@ -219,6 +228,106 @@ def getTicketByProblema(problem):
 
     closeConnection(connection,cursor)
     return publisher_records[0]
+
+
+def get_ticket_context(ticket):
+    connection = getMySqlConnection()
+    cursor = connection.cursor(dictionary=True)
+
+    query = """
+        SELECT
+            s.TICKET AS ticket_id,
+            s.OGGETTO AS subject,
+            s.PROBLEMA AS problem,
+            s.SOLUZIONE AS solution,
+            s.COMPETENZA AS competence_id,
+            c.COMPETENZA AS competence,
+            s.PRODOTTO AS product_id,
+            p.prodotto AS product,
+            s.AREA AS area_id,
+            a.AREA AS area,
+            s.SOTTOAREA AS subarea_id,
+            sa.SOTTOAREA AS subarea,
+            s.CLIENTE AS client_id,
+            cl.INTESTATARIO AS client,
+            s.GRAVITA AS gravity_id,
+            g.GRAVITA AS gravity,
+            s.STATO AS status_id,
+            st.STATO AS status,
+            s.APERTURA AS opened_at,
+            s.CHIUSURA AS closed_at,
+            s.PROGRAMMA AS program,
+            s.TIPO_PROGRAMMA AS program_type,
+            s.VERSIONE AS version_id,
+            s.PATCH AS patch_id,
+            s.CLASSIFICAZIONE AS classification_id,
+            s.SISTEMA_OPERATIVO AS os_id
+        FROM segnalazioni s
+        LEFT JOIN competenze c ON c.ID = s.COMPETENZA
+        LEFT JOIN prodotti p ON p.ID = s.PRODOTTO
+        LEFT JOIN aree a ON a.ID = s.AREA
+        LEFT JOIN sottoaree sa ON sa.ID = s.SOTTOAREA
+        LEFT JOIN clienti cl ON cl.ID = s.CLIENTE
+        LEFT JOIN gravita g ON g.ID = s.GRAVITA
+        LEFT JOIN stati st ON st.ID = s.STATO
+        WHERE s.TICKET = %s
+    """
+    cursor.execute(query, (ticket,))
+    records = cursor.fetchall()
+    closeConnection(connection, cursor)
+    return records[0] if records else None
+
+
+def fetch_solved_ticket_batch(last_ticket=0, limit=1000):
+    connection = getMySqlConnection()
+    cursor = connection.cursor(dictionary=True)
+
+    query = """
+        SELECT
+            s.TICKET AS ticket_id,
+            s.OGGETTO AS subject,
+            s.PROBLEMA AS problem,
+            s.SOLUZIONE AS solution,
+            s.COMPETENZA AS competence_id,
+            c.COMPETENZA AS competence,
+            s.PRODOTTO AS product_id,
+            p.prodotto AS product,
+            s.AREA AS area_id,
+            a.AREA AS area,
+            s.SOTTOAREA AS subarea_id,
+            sa.SOTTOAREA AS subarea,
+            s.CLIENTE AS client_id,
+            cl.INTESTATARIO AS client,
+            s.GRAVITA AS gravity_id,
+            g.GRAVITA AS gravity,
+            s.STATO AS status_id,
+            st.STATO AS status,
+            s.APERTURA AS opened_at,
+            s.CHIUSURA AS closed_at,
+            s.PROGRAMMA AS program,
+            s.TIPO_PROGRAMMA AS program_type,
+            s.VERSIONE AS version_id,
+            s.PATCH AS patch_id,
+            s.CLASSIFICAZIONE AS classification_id,
+            s.SISTEMA_OPERATIVO AS os_id
+        FROM segnalazioni s
+        LEFT JOIN competenze c ON c.ID = s.COMPETENZA
+        LEFT JOIN prodotti p ON p.ID = s.PRODOTTO
+        LEFT JOIN aree a ON a.ID = s.AREA
+        LEFT JOIN sottoaree sa ON sa.ID = s.SOTTOAREA
+        LEFT JOIN clienti cl ON cl.ID = s.CLIENTE
+        LEFT JOIN gravita g ON g.ID = s.GRAVITA
+        LEFT JOIN stati st ON st.ID = s.STATO
+        WHERE s.TICKET > %s
+          AND s.SOLUZIONE IS NOT NULL
+          AND TRIM(s.SOLUZIONE) <> ''
+        ORDER BY s.TICKET
+        LIMIT %s
+    """
+    cursor.execute(query, (last_ticket, limit))
+    records = cursor.fetchall()
+    closeConnection(connection, cursor)
+    return records
      
 
 

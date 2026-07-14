@@ -1,6 +1,9 @@
 telepot
-psycopg2
+psycopg2-binary
 requests
 pdfkit
+mysql-connector-python==8.0.26
+numpy
+scipy
 scikit-learn
-mysql-connector-python
+joblib

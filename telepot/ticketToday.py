@@ -1,11 +1,24 @@
 import sys
-sys.path.append('../api')
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+for path in (ROOT_DIR / "api", ROOT_DIR / "conn"):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
 import phrase_similarity
 import detailTicket
-sys.path.append('../conn')
 import filters
 import tickets
 import mysql5
+
+
+HIGH_GRAVITY_WORDS = ("alta", "urgente", "critica", "critico", "bloccante", "grave", "high")
+
+
+def _is_high_gravity(value):
+    text = str(value or "").strip().lower()
+    return any(word in text for word in HIGH_GRAVITY_WORDS)
 
 
 
@@ -27,7 +40,7 @@ def getTicketToday(teleId):
 
 
 
-def getTicketTodayForNotification(teleId):
+def getTicketTodayForNotification(teleId, high_gravity_only=False):
     
     listOfStrings = []
     listFilters = filters.getFilters(teleId)
@@ -43,6 +56,8 @@ def getTicketTodayForNotification(teleId):
         ticketTodayList = mysql5.getTicket(filter_type, filter_value)
         ticketAsString = ""
         for i in ticketTodayList:
+            if high_gravity_only and not _is_high_gravity(i[3]):
+                continue
             # Returns the only ticket by filter id and ticket number if it exists
             listOfTicket = tickets.getTickets(int(j[0]),int(i[0]) )
             # if not exsisted before, I add it now
@@ -93,4 +108,3 @@ def getDetailTicket(ticketId):
 
 #         hole_message += "\n\n\n\n"
 #         print(hole_message)
-
