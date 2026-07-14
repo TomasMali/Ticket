@@ -1,33 +1,26 @@
-Build the image:
+Production:
 
-docker build -t fis .
+1. Edit docker-compose.yml and put the real values for:
 
-Production with Docker Compose:
+POSTGRES_PASSWORD / TICKET_PG_PASSWORD
+TICKET_MYSQL_HOST, TICKET_MYSQL_PORT, TICKET_MYSQL_DATABASE, TICKET_MYSQL_USER, TICKET_MYSQL_PASSWORD
+TICKET_TELEGRAM_TOKEN, TICKET_ADMIN_ID, TICKET_ENABLE_NOTIFICATIONS
 
-1. Copy the environment template and fill the real secrets:
+2. Start everything:
 
-cp .env.production.example .env.production
-nano .env.production
+docker compose up -d --build
 
-2. Start Postgres and the Telegram bot:
+3. Build or refresh the AI index from MySQL into Postgres:
 
-docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
-
-3. If the Postgres volume already existed before this schema file was added, create the bot tables manually:
-
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres \
-  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/init_bot_schema.sql
-
-4. Build or refresh the AI index from the existing MySQL database:
-
-docker compose --env-file .env.production -f docker-compose.prod.yml run --rm bot \
-  python api/ai_index.py 2000
+docker compose run --rm bot python api/ai_index.py 2000
 
 Useful production commands:
 
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f bot
-docker compose --env-file .env.production -f docker-compose.prod.yml restart bot
-docker compose --env-file .env.production -f docker-compose.prod.yml ps
+docker compose logs -f bot
+docker compose restart bot
+docker compose ps
+
+The bot creates the required PostgreSQL tables automatically on startup.
 
 Build or refresh the AI index from the local MySQL copy into the local PostgreSQL DB:
 

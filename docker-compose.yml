@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: ticket-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ticket
+      POSTGRES_USER: postgres
+      # If you already created the Postgres volume, this must be the current
+      # password. Changing it here does not reset an existing database password.
+      POSTGRES_PASSWORD: "localpassword"
+    ports:
+      - "127.0.0.1:5444:5432"
+    volumes:
+      - ticket_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ticket"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  bot:
+    build: .
+    image: ticket-bot:production
+    container_name: ticket-bot
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Rome
+      PYTHONUNBUFFERED: "1"
+
+      # Local PostgreSQL started above.
+      TICKET_PG_HOST: "127.0.0.1"
+      TICKET_PG_PORT: "5444"
+      TICKET_PG_DATABASE: "ticket"
+      TICKET_PG_USER: "postgres"
+      TICKET_PG_PASSWORD: "localpassword"
+
+      # Remote or existing MySQL ticket database.
+      TICKET_MYSQL_HOST: "10.200.100.51"
+      TICKET_MYSQL_PORT: "3306"
+      TICKET_MYSQL_DATABASE: "smits"
+      TICKET_MYSQL_USER: "reader"
+      TICKET_MYSQL_PASSWORD: "3pzg4853"
+      TICKET_MYSQL_CHARSET: "utf8"
+
+      # Telegram bot configuration.
+      TICKET_TELEGRAM_TOKEN: "8849444388:AAGjz62mCHNgyTeSACUm4m9-hER5QK43DBg"
+      TICKET_ADMIN_ID: "145645559"
+      TICKET_ENABLE_NOTIFICATIONS: "true"
+
+volumes:
+  ticket_postgres_data:

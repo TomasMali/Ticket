@@ -7,4 +7,4 @@ RUN pip install --no-cache-dir -r dependencies.txt
 
 COPY . .
 
-CMD [ "python", "./telepot/tele.py" ]
+CMD ["sh", "-c", "python ./api/bootstrap_db.py && python ./telepot/tele.py"]

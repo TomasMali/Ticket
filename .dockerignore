@@ -1,0 +1,6 @@
+.git
+.idea
+.venv
+**/__pycache__
+**/*.pyc
+node_sid/node_modules
