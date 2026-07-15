@@ -139,6 +139,31 @@ def _matches_filter(row, filters, key, row_key):
     return values and row.get(row_key) in values
 
 
+def _passes_strict_metadata_filters(row, filters):
+    filters = filters or {}
+    filter_columns = (
+        ("product_ids", "product_id"),
+        ("area_ids", "area_id"),
+        ("subarea_ids", "subarea_id"),
+        ("competence_ids", "competence_id"),
+        ("client_ids", "client_id"),
+    )
+    for key, column in filter_columns:
+        values = _normalize_int_list(filters.get(key))
+        if not values:
+            values = _normalize_int_list(filters.get(column))
+        if values and row.get(column) not in values:
+            return False
+
+    excluded_clients = _normalize_int_list(filters.get("exclude_client_ids"))
+    if not excluded_clients:
+        excluded_clients = _normalize_int_list(filters.get("exclude_client_id"))
+    if excluded_clients and row.get("client_id") in excluded_clients:
+        return False
+
+    return True
+
+
 def _diverse_suggestions(rows, query_ticket, limit, filters=None):
     selected = []
     selected_solution_tokens = []
@@ -148,6 +173,8 @@ def _diverse_suggestions(rows, query_ticket, limit, filters=None):
 
     for row in rows:
         row_dict = dict(row)
+        if not _passes_strict_metadata_filters(row_dict, filters):
+            continue
         if row_dict["total_score"] < min_score:
             continue
 
@@ -598,6 +625,80 @@ def record_feedback(user_id, query_ticket_id, suggested_ticket_id, feedback, not
     connection.close()
     refresh_feedback_summary()
     return True
+
+
+def record_favorite(user_id, ticket_id, query_ticket_id=None, note=None):
+    ensure_runtime_schema()
+    ticket_id = int(ticket_id)
+    query_ticket_id = int(query_ticket_id) if query_ticket_id is not None else ticket_id
+
+    connection = get_pg_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        SELECT 1
+        FROM ticket_ai_feedback
+        WHERE user_id = %s
+          AND suggested_ticket_id = %s
+          AND feedback = 'favorite'
+        LIMIT 1
+        """,
+        (user_id, ticket_id),
+    )
+    if cursor.fetchone():
+        cursor.close()
+        connection.close()
+        return False
+
+    cursor.execute(
+        """
+        INSERT INTO ticket_ai_feedback (
+            user_id,
+            query_ticket_id,
+            suggested_ticket_id,
+            feedback,
+            note
+        ) VALUES (%s, %s, %s, 'favorite', %s)
+        """,
+        (user_id, query_ticket_id, ticket_id, note),
+    )
+    connection.commit()
+    cursor.close()
+    connection.close()
+    refresh_feedback_summary()
+    return True
+
+
+def get_user_favorites(user_id, limit=20):
+    ensure_runtime_schema()
+    connection = get_pg_connection()
+    cursor = connection.cursor(cursor_factory=DictCursor)
+    cursor.execute(
+        """
+        SELECT *
+        FROM (
+            SELECT DISTINCT ON (f.suggested_ticket_id)
+                f.suggested_ticket_id AS ticket_id,
+                f.query_ticket_id,
+                f.created_at,
+                i.product,
+                i.area,
+                i.subject_text
+            FROM ticket_ai_feedback f
+            LEFT JOIN ticket_ai_index i ON i.ticket_id = f.suggested_ticket_id
+            WHERE f.user_id = %s
+              AND f.feedback = 'favorite'
+            ORDER BY f.suggested_ticket_id, f.created_at DESC
+        ) favorites
+        ORDER BY created_at DESC
+        LIMIT %s
+        """,
+        (user_id, int(limit)),
+    )
+    rows = [dict(row) for row in cursor.fetchall()]
+    cursor.close()
+    connection.close()
+    return rows
 
 
 def get_user_bot_settings(user_id):

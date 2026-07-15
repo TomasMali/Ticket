@@ -19,6 +19,10 @@ def getKeyboard():
                                     , KeyboardButton(text="👥 Crea filtro x Sott.Area")
                                     # KeyboardButton(text="🗂 Ticket ultimi 20")
                                     ]
+                                    ,
+                                    [
+                                    KeyboardButton(text="💜 Preferiti")
+                                    ]
                                 ]
                             )
     return keyboard  

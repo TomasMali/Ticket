@@ -12,7 +12,7 @@ Show a short command summary in Telegram.
 
 `/tic <ticket>`
 
-Search similar solved tickets for an existing ticket.
+Search similar solved tickets for an existing ticket. If the user has saved filters and the command does not specify an Area/Product/Competence/Client filter, saved filters are applied automatically.
 
 Examples:
 
@@ -39,7 +39,7 @@ Filter meanings:
 - `competenza`: only suggestions with the same Competence.
 - `cliente`: only suggestions from the same Client.
 - `no_cliente`: exclude suggestions from the same Client.
-- `filtri`: apply the user's saved Product/Competence/Area/Subarea filters.
+- `filtri`: apply or reapply the user's saved Product/Competence/Area/Subarea filters.
 - `recenti <mesi>`: only suggestions opened in the last N months.
 - `codice`: require the same detected error/code token.
 - `media`: require at least medium confidence.
@@ -57,7 +57,7 @@ Explicit IDs are also supported:
 
 `/cerca <testo>`
 
-Search similar solved tickets from free text, without needing a source ticket.
+Search similar solved tickets from free text, without needing a source ticket. Saved filters are applied automatically unless the command specifies an Area/Product/Competence/Client filter.
 
 Examples:
 
@@ -88,6 +88,7 @@ Every AI result includes inline buttons:
 - `Dettaglio`: open the suggested ticket detail. For `/tic` searches, this also records weak positive feedback as `opened`.
 - `Utile`: record useful feedback.
 - `Non utile`: record negative feedback.
+- `Preferito`: save the suggested ticket in your favorites and record positive feedback.
 - `Altri risultati`: fetch the next page of results.
 - `Solo area`, `Solo sottoarea`, `Solo prodotto`, `Solo competenza`, `Stesso cliente`, `Escludi cliente`: rerun the search with a stricter filter.
 - `Recenti 24m`, `Stesso codice`, `Min media`, `Miei filtri`, `Reset`: rerun the search with the selected control.
@@ -99,6 +100,8 @@ Text feedback commands still work:
 /non_utile_<query_ticket>_<suggested_ticket>
 ```
 
+Feedback is used during future AI ranking. `utile`, `preferito`, and opened details count as positive feedback; `non_utile` counts as negative feedback.
+
 ## Ticket detail and favorites
 
 `/Ticket_dettaglio_<ticket>`
@@ -107,7 +110,11 @@ Download and send the HTML detail for a ticket.
 
 `/preferito_<ticket>`
 
-Notify the administrator that a ticket was marked as preferred.
+Save a ticket in your favorites and notify the administrator.
+
+`/preferiti`
+
+Show your saved favorite tickets. The same list is available from the `💜 Preferiti` keyboard button.
 
 ## Saved filters
 
@@ -119,6 +126,9 @@ The main keyboard exposes:
 - `👥 Crea filtro x Sott.Area`
 - `📌 I mie filtri`
 - `✖ Cancella filtro`
+- `💜 Preferiti`
+
+Automatic new-ticket notifications use saved filters with AND between different types and OR inside the same type. For example: one Area + one Competence + two Products means Area AND Competence AND (Product 1 OR Product 2).
 
 Generated filter commands:
 

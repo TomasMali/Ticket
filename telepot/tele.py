@@ -104,6 +104,13 @@ def _add_label(labels, label):
         labels.append(label)
 
 
+def _has_metadata_filter_values(search_filters):
+    return any(
+        search_filters.get(key)
+        for key in ("competence_ids", "product_ids", "area_ids", "subarea_ids", "client_ids")
+    )
+
+
 def _copy_filters(search_filters):
     copied = {}
     for key, value in (search_filters or {}).items():
@@ -115,7 +122,7 @@ def _copy_filters(search_filters):
 
 
 def _merge_saved_filters(search_filters, user_id, labels):
-    inserted = 0
+    available = 0
     filter_map = {
         "C": ("competence_ids", "competenza"),
         "P": ("product_ids", "prodotto"),
@@ -127,10 +134,20 @@ def _merge_saved_filters(search_filters, user_id, labels):
         if not key_label:
             continue
         key, label = key_label
+        if _parse_int_token(row[3]) is None:
+            continue
+        available += 1
         if _add_filter_value(search_filters, key, row[3]):
-            inserted += 1
             _add_label(labels, f"mio filtro {label}")
-    return inserted
+        else:
+            _add_label(labels, f"mio filtro {label}")
+    return available
+
+
+def _apply_default_saved_filters(search_filters, user_id, labels):
+    if _has_metadata_filter_values(search_filters):
+        return 0
+    return _merge_saved_filters(search_filters, user_id, labels)
 
 
 def _metadata_filter(search_filters, labels, query_ticket, metadata_key, filter_key, label):
@@ -234,6 +251,7 @@ def _parse_ticket_search(text, user_id):
         return None, None, None, f"Ticket {ticket_id} non trovato."
 
     search_filters, labels = _parse_filter_tokens(parts[2:], user_id, query_ticket=query_ticket)
+    _apply_default_saved_filters(search_filters, user_id, labels)
     return ticket_id, query_ticket, {"filters": search_filters, "labels": labels}, None
 
 
@@ -293,6 +311,7 @@ def _parse_text_search(text, user_id):
     query_text = " ".join(query_parts).strip()
     if not query_text:
         return None, None, "Manca il testo da cercare."
+    _apply_default_saved_filters(search_filters, user_id, labels)
     return query_text, {"filters": search_filters, "labels": labels}, None
 
 
@@ -355,9 +374,11 @@ def _suggestion_keyboard(session, suggestion):
                 InlineKeyboardButton(text="Utile", callback_data=f"fb:u:{query_ticket}:{suggested_ticket}"),
                 InlineKeyboardButton(text="Non utile", callback_data=f"fb:n:{query_ticket}:{suggested_ticket}"),
             ],
+            [InlineKeyboardButton(text="Preferito", callback_data=f"fav:{query_ticket}:{suggested_ticket}")],
         ])
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Dettaglio", callback_data=f"D:{suggested_ticket}")],
+        [InlineKeyboardButton(text="Preferito", callback_data=f"F:{suggested_ticket}")],
     ])
 
 
@@ -582,6 +603,24 @@ def _handle_feedback_command(chat_id, text, feedback):
         bot.sendMessage(chat_id, "Feedback non valido.")
 
 
+def _handle_favorite_command(chat_id, user_id, text):
+    ticket_id = str(text)[len("/preferito_"):].strip()
+    if not ticket_id.isdigit():
+        bot.sendMessage(chat_id, "Preferito non valido.")
+        return
+
+    try:
+        inserted = ai_retriever.record_favorite(user_id or chat_id, ticket_id)
+    except Exception:
+        traceback.print_exc()
+        bot.sendMessage(chat_id, "Non e' stato possibile salvare il preferito.")
+        return
+
+    bot.sendMessage(chat_id, "Ticket aggiunto ai preferiti." if inserted else "Ticket gia' nei preferiti.")
+    if int(chat_id) != int(config.TELEGRAM_ADMIN_ID):
+        bot.sendMessage(config.TELEGRAM_ADMIN_ID, "Preferito " + str(ticket_id) + " Da " + str(chat_id))
+
+
 def _format_settings(settings):
     enabled = "attive" if settings.get("notifications_enabled", True) else "in pausa"
     quiet = "nessuno"
@@ -651,6 +690,42 @@ def _format_dt(value):
     return str(value)
 
 
+def _format_favorite(row):
+    ticket_id = row.get("ticket_id")
+    lines = [
+        f"🎫 /Ticket_dettaglio_{ticket_id}",
+        _ticket_link(ticket_id),
+    ]
+    metadata = []
+    if row.get("product"):
+        metadata.append(str(row.get("product")))
+    if row.get("area"):
+        metadata.append(str(row.get("area")))
+    if metadata:
+        lines.append(" | ".join(metadata))
+    if row.get("subject_text"):
+        lines.append("Oggetto: " + _short(row.get("subject_text"), 180))
+    lines.append("Salvato: " + _format_dt(row.get("created_at")))
+    return "\n".join(lines)
+
+
+def _send_user_favorites(chat_id, user_id):
+    try:
+        rows = ai_retriever.get_user_favorites(user_id or chat_id)
+    except Exception:
+        traceback.print_exc()
+        bot.sendMessage(chat_id, "Non e' stato possibile caricare i preferiti.")
+        return
+
+    if not rows:
+        bot.sendMessage(chat_id, "Non hai ancora ticket preferiti.")
+        return
+
+    lines = ["I tuoi preferiti"]
+    lines.extend(_format_favorite(row) for row in rows)
+    _send_chunks(chat_id, "\n\n".join(lines))
+
+
 def _send_admin_report(chat_id, command):
     if command == "/ai_stats":
         stats = ai_retriever.get_ai_stats()
@@ -664,6 +739,7 @@ def _send_admin_report(chat_id, command):
             f"Tempo medio: {stats.get('avg_elapsed_ms', 0)} ms\n"
             f"Feedback utile: {feedback.get('useful', 0)}\n"
             f"Feedback non utile: {feedback.get('not_useful', 0)}\n"
+            f"Preferiti: {feedback.get('favorite', 0)}\n"
             f"Dettagli aperti: {feedback.get('opened', 0)}"
         )
         bot.sendMessage(chat_id, message)
@@ -712,21 +788,60 @@ def _send_admin_report(chat_id, command):
 def _send_help(chat_id):
     _send_chunks(
         chat_id,
-        "Comandi principali\n"
-        "/tic <ticket> cerca soluzioni simili\n"
-        "/tic <ticket> area cerca solo nella stessa area\n"
-        "/tic <ticket> sottoarea cerca solo nella stessa sottoarea\n"
-        "/tic <ticket> prodotto cerca solo nello stesso prodotto\n"
-        "/tic <ticket> competenza cerca solo nella stessa competenza\n"
-        "/tic <ticket> cliente cerca solo nello stesso cliente\n"
-        "/tic <ticket> no_cliente esclude lo stesso cliente\n"
-        "/tic <ticket> filtri applica i tuoi filtri salvati\n"
-        "/tic <ticket> recenti 24 limita agli ultimi 24 mesi\n"
-        "/tic <ticket> codice richiede lo stesso codice errore rilevato\n"
-        "/tic <ticket> media o alta imposta la confidenza minima\n"
-        "/cerca <testo> cerca senza ticket\n"
-        "/notifiche_status mostra le preferenze notifiche\n"
-        "/help mostra questo aiuto",
+        "Help bot ticket\n"
+        "\n"
+        "Importante: i nuovi ticket automatici arrivano solo in base ai filtri salvati. Anche /tic e /cerca usano i filtri salvati se non indichi un filtro diverso.\n"
+        "Filtri diversi si sommano: Area + Competenza + Prodotto devono combaciare tutti. Piu valori dello stesso tipo sono alternative.\n"
+        "\n"
+        "Avvio\n"
+        "/start - registra o riapre il menu\n"
+        "/help - mostra questo aiuto\n"
+        "\n"
+        "Filtri\n"
+        "Usa i pulsanti del menu per creare filtri per Competenza, Prodotto, Area e Sott.Area.\n"
+        "/_id_c_<id> - salva filtro competenza\n"
+        "/_id_p_<id> - salva filtro prodotto\n"
+        "/_id_area_<id> - salva filtro area\n"
+        "/_id_suba_<id> - salva filtro sottoarea\n"
+        "📌 I mie filtri - mostra i filtri salvati\n"
+        "✖ Cancella filtro - mostra i comandi per eliminarli\n"
+        "/Competen_id_cf_<id>, /Prodotto_id_cf_<id>, /Area_id_cf_<id>, /Sottoarea_id_cf_<id> - elimina filtro\n"
+        "\n"
+        "Ricerca soluzioni\n"
+        "/tic <ticket> - cerca ticket simili usando i tuoi filtri salvati\n"
+        "/tic <ticket> area - solo stessa area del ticket\n"
+        "/tic <ticket> sottoarea - solo stessa sottoarea\n"
+        "/tic <ticket> prodotto - solo stesso prodotto\n"
+        "/tic <ticket> competenza - solo stessa competenza\n"
+        "/tic <ticket> cliente - solo stesso cliente\n"
+        "/tic <ticket> no_cliente - esclude stesso cliente\n"
+        "/tic <ticket> area <id> - usa area specifica\n"
+        "/tic <ticket> prodotto <id> - usa prodotto specifico\n"
+        "/tic <ticket> competenza <id> - usa competenza specifica\n"
+        "/tic <ticket> recenti <mesi> - limita ai ticket recenti\n"
+        "/tic <ticket> codice - richiede stesso codice errore\n"
+        "/tic <ticket> media oppure alta - alza la confidenza minima\n"
+        "/cerca <testo> - cerca da testo libero usando i filtri salvati\n"
+        "/cerca --area <id> --prodotto <id> --competenza <id> <testo> - cerca con filtri specifici\n"
+        "/cerca --filtri <testo> - forza i filtri salvati\n"
+        "/Ticket_dettaglio_<ticket> - scarica il dettaglio ticket\n"
+        "\n"
+        "Feedback e preferiti\n"
+        "/utile_<ticket_origine>_<ticket_suggerito> - segna soluzione utile\n"
+        "/non_utile_<ticket_origine>_<ticket_suggerito> - segna soluzione non utile\n"
+        "/preferito_<ticket> - salva un ticket nei preferiti\n"
+        "/preferiti - mostra i tuoi preferiti\n"
+        "\n"
+        "Notifiche\n"
+        "/notifiche_status - mostra stato notifiche\n"
+        "/notifiche_on - attiva notifiche\n"
+        "/notifiche_off - mette in pausa notifiche\n"
+        "/silenzio <ora_inizio> <ora_fine> - pausa in una fascia oraria, esempio /silenzio 22 7\n"
+        "/silenzio_off - rimuove la fascia silenzio\n"
+        "/digest <minuti> - raggruppa notifiche, esempio /digest 30\n"
+        "/digest_off - notifiche immediate\n"
+        "/gravita_alta_on - solo ticket con gravita alta\n"
+        "/gravita_alta_off - tutte le gravita",
     )
 
 
@@ -789,6 +904,9 @@ def on_chat_message(msg):
         elif text == "👥 Crea filtro x Sott.Area":
             bot.sendMessage(chat_id, filter_ui.get_sub_areas(chat_id))
 
+        elif text in ("💜 Preferiti", "/preferiti"):
+            _send_user_favorites(chat_id, user_id)
+
         elif text.startswith("/tic "):
             _handle_ticket_search(chat_id, user_id, text, first_name, last_name)
 
@@ -802,8 +920,7 @@ def on_chat_message(msg):
             _handle_feedback_command(chat_id, text, "not_useful")
 
         elif text.startswith("/preferito_"):
-            ticket_id = text[len("/preferito_"):]
-            bot.sendMessage(config.TELEGRAM_ADMIN_ID, "Perfetto " + str(ticket_id) + " Da " + str(chat_id))
+            _handle_favorite_command(chat_id, user_id, text)
 
         elif text.startswith("/_id_c_"):
             bot.sendMessage(chat_id, insertCompetence.manageCompetence(chat_id, text[7:], "C"))
@@ -865,6 +982,13 @@ def on_callback_query(msg):
             feedback = "useful" if feedback_value == "u" else "not_useful"
             ai_retriever.record_feedback(from_id, query_ticket, suggested_ticket, feedback)
             bot.sendMessage(from_id, "Feedback registrato: soluzione utile." if feedback == "useful" else "Feedback registrato: soluzione non utile.")
+        elif query_data.startswith("fav:"):
+            _, query_ticket, suggested_ticket = query_data.split(":", 2)
+            inserted = ai_retriever.record_favorite(from_id, suggested_ticket, query_ticket_id=query_ticket)
+            bot.sendMessage(from_id, "Ticket aggiunto ai preferiti." if inserted else "Ticket gia' nei preferiti.")
+        elif query_data.startswith("F:"):
+            inserted = ai_retriever.record_favorite(from_id, query_data[2:])
+            bot.sendMessage(from_id, "Ticket aggiunto ai preferiti." if inserted else "Ticket gia' nei preferiti.")
         elif query_data.startswith("more:"):
             _, session_id, offset = query_data.split(":", 2)
             _send_ai_results(from_id, session_id, offset=int(offset), intro="Altri risultati AI")

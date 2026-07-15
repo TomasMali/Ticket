@@ -59,4 +59,6 @@ def start_guessing_manual(ticket, user_id=None, filters=None, limit=None, offset
         return ai_retriever.start_guessing_manual(ticket, **kwargs)
     except Exception:
         traceback.print_exc()
+        if filters:
+            return []
         return _legacy_start_guessing_manual(ticket)

@@ -15,22 +15,12 @@ def closeConnection(connection,cursor):
 
 
 
-# Insert a filter if not exsists
+# Insert a filter if it does not already exist.
 def insertFilter(tid, sort, sort_value ):
     if str(sort_value).strip().startswith("_"):
         sort_value =  "-" + (str(sort_value).strip())[1:]
     if getFilterByParam(tid, sort, sort_value):
         return False
-    
-    # Can insert more than one Area
-    if sort == 'A':
-        if exists_area_for_user(tid):
-            return False
-        
-    # Can insert more than one Sub_Area
-    if sort == 'S':
-        if exists_sub_area_for_user(tid):
-            return False
 
     connection = getConn()
     cursor = connection.cursor()
@@ -42,6 +32,7 @@ def insertFilter(tid, sort, sort_value ):
     connection.commit()
     count = cursor.rowcount
     if count <1:
+        closeConnection(connection,cursor)
         return False
     print(count, "Record inserted successfully into sort table")
     closeConnection(connection,cursor)
@@ -109,10 +100,9 @@ def getFilterByParam(tid,sort, sort_value):
  
     cursor.execute(postgreSQL_select_Query,record_to_insert)
     publisher_records = cursor.fetchall()
-    if cursor.rowcount > 0:
-        return True
+    filter_exists = cursor.rowcount > 0
     closeConnection(connection,cursor)
-    return False
+    return filter_exists
 
 # Returns all the filters inserted by a user
 def getAllFilters():

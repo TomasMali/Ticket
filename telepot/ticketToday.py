@@ -48,29 +48,23 @@ def getTicketTodayForNotification(teleId, high_gravity_only=False):
     # print("Lista di filtri: ",listFilters)
     # print("\n\n\n")
 
-    # For each user Filters
-    for j in listFilters:
-        # Get the ticket for today based on the user filter
-        filter_type, filter_value = j[2], j[3]
-        # filter_type = "" # DA TOGLEREEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
-        ticketTodayList = mysql5.getTicket(filter_type, filter_value)
-        ticketAsString = ""
-        for i in ticketTodayList:
-            if high_gravity_only and not _is_high_gravity(i[3]):
-                continue
-            # Returns the only ticket by filter id and ticket number if it exists
-            listOfTicket = tickets.getTickets(int(j[0]),int(i[0]) )
-            # if not exsisted before, I add it now
-            if len(listOfTicket) == 0:
-               object_ = str(i[2])
-               if len(object_) > 250:
-                   object_ = object_[:250] + "..."
-               ticketAsStringSingle = "🎫 /Ticket_dettaglio_"+ str(i[0]) + "\n https://tsnew.sanmarcoweb.com/it/ticket/index/index/operation/view/id/"+ str(i[0]) + "\n" +"🏢 Cliente: "+ str(i[1]) + "\n"  +"🔎 Oggetto: "+ str(object_) + "\n"  +"🎨 Gravita': "+ str(i[3])+ "\n"  + "🧑 Competenza: "+ str(i[4])+ "\n" + "📦 Prodotto:" + str(i[5])+ "\n" + "💜/preferito_"+ str(i[0])  + "\n\n"     
-               ticketAsString += ticketAsStringSingle  
-               # Insert the new ticket on the DB        
-               tickets.insertTicket(int(j[0]),int(i[0]))
-               # Append the new ticket to the complete message
-               listOfStrings.append(str(ticketAsStringSingle))
+    ticketTodayList = mysql5.getTicketsByFilterSet(listFilters)
+    for i in ticketTodayList:
+        if high_gravity_only and not _is_high_gravity(i[3]):
+            continue
+
+        ticket_id = int(i[0])
+        if len(tickets.getTicketForTid(teleId, ticket_id)) > 0:
+            continue
+
+        object_ = str(i[2])
+        if len(object_) > 250:
+            object_ = object_[:250] + "..."
+        ticketAsStringSingle = "🎫 /Ticket_dettaglio_"+ str(i[0]) + "\n https://tsnew.sanmarcoweb.com/it/ticket/index/index/operation/view/id/"+ str(i[0]) + "\n" +"🏢 Cliente: "+ str(i[1]) + "\n"  +"🔎 Oggetto: "+ str(object_) + "\n"  +"🎨 Gravita': "+ str(i[3])+ "\n"  + "🧑 Competenza: "+ str(i[4])+ "\n" + "📦 Prodotto:" + str(i[5])+ "\n" + "💜/preferito_"+ str(i[0])  + "\n\n"
+        for j in listFilters:
+            if len(tickets.getTickets(int(j[0]), ticket_id)) == 0:
+                tickets.insertTicket(int(j[0]), ticket_id)
+        listOfStrings.append(str(ticketAsStringSingle))
     # print("Lista ticket finale:: ",len(listOfStrings))
     # print("\n\n\n")
     return listOfStrings

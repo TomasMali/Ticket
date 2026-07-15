@@ -108,6 +108,67 @@ def getTicket(filter_type="", filter_value=""):
     return publisher_records
 
 
+def getTicketsByFilterSet(filter_rows):
+    filter_values = {
+        "C": [],
+        "P": [],
+        "A": [],
+        "S": [],
+    }
+    for row in filter_rows:
+        filter_type = str(row[2])
+        if filter_type not in filter_values:
+            continue
+        try:
+            filter_value = int(row[3])
+        except (TypeError, ValueError):
+            continue
+        if filter_value not in filter_values[filter_type]:
+            filter_values[filter_type].append(filter_value)
+
+    if not any(filter_values.values()):
+        return []
+
+    connection = getMySqlConnection()
+    cursor = connection.cursor()
+    select_query = """
+        select
+            s.TICKET,
+            cl.INTESTATARIO,
+            s.OGGETTO,
+            g.GRAVITA,
+            c.COMPETENZA,
+            p.PRODOTTO,
+            s.APERTURA
+        from segnalazioni as s
+        join prodotti as p on s.PRODOTTO=p.ID
+        join gravita as g on s.GRAVITA=g.ID
+        join competenze as c on s.COMPETENZA=c.ID
+        join clienti as cl on cl.ID=s.CLIENTE
+    """
+    column_map = {
+        "C": "s.COMPETENZA",
+        "P": "s.PRODOTTO",
+        "A": "s.AREA",
+        "S": "s.SOTTOAREA",
+    }
+    where_parts = ["DATE(s.APERTURA)=CURDATE()"]
+    params = []
+    for filter_type, values in filter_values.items():
+        if not values:
+            continue
+        placeholders = ",".join(["%s"] * len(values))
+        where_parts.append(f"{column_map[filter_type]} IN ({placeholders})")
+        params.extend(values)
+
+    select_query += " where " + " AND ".join(where_parts)
+    cursor.execute(select_query, tuple(params))
+    publisher_records = cursor.fetchall()
+
+    closeConnection(connection,cursor)
+    return publisher_records
+
+
 
 def getProductOrCompetence(type_,value_):
     connection = getMySqlConnection()

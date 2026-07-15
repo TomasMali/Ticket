@@ -59,16 +59,24 @@ def get_areas():
 
 def get_sub_areas(tid):
 
-    # fet the area for the user tid
+    # Fetch the saved areas for the user tid.
     sub_areas = filters.get_area_from_tid(tid)
     if len(sub_areas) < 1:
         return "Non esiste Area per la sottoarea selezionata. Inserire prima l'area"
 
-    s_area_list = mysql5.get_sub_areas(sub_areas[0][0])
+    s_area_list = []
+    seen_sub_area_ids = set()
+    for area in sub_areas:
+        for sub_area in mysql5.get_sub_areas(area[0]):
+            if sub_area[0] in seen_sub_area_ids:
+                continue
+            seen_sub_area_ids.add(sub_area[0])
+            s_area_list.append(sub_area)
+
     s_areas = ""
     print("lista:", s_area_list)
     for i in s_area_list:
-        s_areas +=  " " + str(i[2]) + "   "+   "/_id_suba_" + str(i[0]) + "\n"
+        s_areas +=  " " + str(i[1]) + "   "+   "/_id_suba_" + str(i[0]) + "\n"
     print(s_areas)
     return s_areas
 
