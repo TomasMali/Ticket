@@ -1,10 +1,11 @@
 Production:
 
-1. Edit docker-compose.yml and put the real values for:
+1. Copy `.env.example` to `.env` and put the real values for:
 
 POSTGRES_PASSWORD / TICKET_PG_PASSWORD
 TICKET_MYSQL_HOST, TICKET_MYSQL_PORT, TICKET_MYSQL_DATABASE, TICKET_MYSQL_USER, TICKET_MYSQL_PASSWORD
 TICKET_TELEGRAM_TOKEN, TICKET_ADMIN_ID, TICKET_ENABLE_NOTIFICATIONS
+TICKET_WEB_ADMIN_USERNAME, TICKET_WEB_ADMIN_PASSWORD
 
 
 
@@ -12,17 +13,26 @@ TICKET_TELEGRAM_TOKEN, TICKET_ADMIN_ID, TICKET_ENABLE_NOTIFICATIONS
 
 docker compose up -d --build
 
-3. Build or refresh the AI index from MySQL into Postgres:
+3. Open the web ticket console:
+
+http://<server-ip>:8080
+
+The web UI is an Angular Material app served by FastAPI. It can approve Telegram users, manage filters and notification settings in PostgreSQL, search the AI index in PostgreSQL, and browse ticket details from MySQL with read-only SELECT queries.
+
+4. Build or refresh the AI index from MySQL into Postgres:
 
 docker compose run --rm bot python api/ai_index.py 2000
 
 Useful production commands:
 
 docker compose logs -f bot
+docker compose logs -f web
 docker compose restart bot
+docker compose restart web
 docker compose ps
 
 The bot creates the required PostgreSQL tables automatically on startup.
+The web service also verifies the required PostgreSQL tables on startup.
 
 Build or refresh the AI index from the local MySQL copy into the local PostgreSQL DB:
 
